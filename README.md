@@ -33,32 +33,84 @@ Development version:
 
     pip install git+https://github.com/laroo/django-restapi-engine.git@main
 
-### Create RestAPI handler
+### Create a model
 
-Create a custom RestAPI handler that implements all methods from `BaseRestApiHandler`
+    from django.db import models
+    from django_restapi_engine.models import APIModel
 
-    from django_restapi_engine.rest_api_handler import BaseRestApiHandler
+    class Todo(APIModel):
+        using = "restapi"
 
-    class MyCustomRestApiHandler(BaseRestApiHandler):
+        title = models.CharField(max_length=200)
+        user_id = models.IntegerField()
 
-        def list(self, *, model, columns, query):
-            return [
-                {'id': 1, 'title': 'some title'},
-                {'id': 2, 'title': 'another title'}
-            ]
+`APIModel` always uses the database connection in `using`, also in Django admin. If the model has its own
+`Meta`, extend `APIModel.Meta`. Otherwise Django creates a table for it.
 
-        def get(self, *, model, pk, columns):
-            return {'id': 1, 'title': 'some title'}
+### Create a handler
 
-        def insert(self, *, model, obj, fields, returning_fields):
-            return {'id': 3}
+Create a `ModelApiHandler` for each model and register it in a `ModelRouterHandler`:
 
-        def update(self, *, model, pk, values):
-            return 1
+    import requests
+    from django_restapi_engine.query import get_filters, get_offset_and_limit, get_ordering
+    from django_restapi_engine.rest_api_handler import ModelApiHandler, ModelRouterHandler
 
-        def delete(self, *, model, pk):
-            return
+    URL = "https://api.example.com/todos"
 
+    class TodoApiHandler(ModelApiHandler):
+        field_map = {"user_id": "userId"}  # Only for fields with a different name in the API
+
+        def list(self, *, columns, query):
+            offset, limit = get_offset_and_limit(query)  # limit is None: return all rows
+            params = {
+                **get_filters(query, self.mapper),
+                "sort": get_ordering(query, self.mapper),
+                "offset": offset,
+                "limit": limit,
+            }
+            return self.mapper.to_rows(requests.get(URL, params=params).json(), columns)
+
+        def count(self, *, query):
+            return requests.get(f"{URL}/count", params=get_filters(query, self.mapper)).json()
+
+        def get(self, *, pk, columns):
+            response = requests.get(f"{URL}/{pk}")
+            if response.status_code == 404:
+                return None  # Django raises Todo.DoesNotExist
+            return self.mapper.to_row(response.json(), columns)
+
+        def insert(self, *, obj, fields, returning_fields):
+            response = requests.post(URL, json=self.mapper.obj_to_resource(obj, fields))
+            return self.mapper.to_row(response.json(), returning_fields)
+
+        def update(self, *, pk, values):
+            requests.patch(f"{URL}/{pk}", json=self.mapper.values_to_resource(values))
+            return 1  # Number of updated rows
+
+        def delete(self, *, pk):
+            requests.delete(f"{URL}/{pk}")
+
+    class ApiHandler(ModelRouterHandler):
+        handlers = {Todo: TodoApiHandler}
+
+A method that you do not implement raises `NotImplementedError`.
+
+The mapper converts API values to Python values, for example a date string to a `datetime`. It does not convert
+values that you send: use `DjangoJSONEncoder` if you send dates. For other conversions, extend `FieldMapper` and set
+`mapper = MyMapper({...})` on the handler.
+
+`get_filters` returns a dict such as `{"userId": 1, "id__in": [2, 3]}`. It raises `NotSupportedError` for filters that
+do not fit in a dict, such as `exclude()` and `Q(...) | Q(...)`.
+
+For full control, extend `BaseRestApiHandler`. It gets the calls for all models.
+
+### Bulk delete
+
+Bulk delete is off by default. To use `Todo.objects.filter(...).delete()` and the admin action "Delete selected",
+set `supports_bulk_delete = True` on the handler.
+
+**Do this only if `list` applies all filters.** Bulk delete calls `list` to find the rows, so a handler that ignores a
+filter deletes too many rows.
 
 ### Django Database Configuration
 
@@ -66,7 +118,7 @@ In Django's `settings.py` add a new database config after the `default` connecti
 with the following settings:
 
 - `ENGINE`: Tell Django to use `django_restapi_engine`
-- `DEFAULT_HANDLER_CLASS`: Point to your custom RestAPI handler class created in previous step
+- `DEFAULT_HANDLER_CLASS`: Point to the handler class created in the previous step
 
 Example:
 
@@ -77,52 +129,29 @@ Example:
         },
         'restapi': {
             'ENGINE': 'django_restapi_engine',
-            'DEFAULT_HANDLER_CLASS': 'module.location.of.MyCustomRestApiHandler'
+            'DEFAULT_HANDLER_CLASS': 'module.location.of.ApiHandler'
         }
     }
 
 
 ### Usage
 
-    # Create
-    todo = Todo(
-        user_id=123,
-        title="My new todo!",
-        completed=False
-    )
-    todo.save(using="restapi")
+    todo = Todo.objects.create(user_id=123, title="My new todo!")
+    todo = Todo.objects.get(pk=1)
 
-    # Read
-    todo = Todo.objects.using('restapi').get(pk=1)
-
-    # Update
     todo.title = "New title!"
-    todo.save(using="restapi")
+    todo.save()
+    todo.delete()
 
-    # Delete
-    todo.delete(using="restapi")
+    Todo.objects.filter(user_id=123).order_by("-title")[:10]
 
-    # List
-    Todo.objects.using('restapi').all()
-
+A model that does not extend `APIModel` needs the connection in each call, such as
+`Todo.objects.using("restapi")` and `todo.save(using="restapi")`.
 
 ### Django Admin Configuration
 
-Create custom admin class that extends `ModelAdmin` to point to the new database connection:
-
-    class RestApiModelAdmin(admin.ModelAdmin):
-
-        def save_model(self, request, obj, form, change):
-            obj.save(using='restapi')
-
-        def delete_model(self, request, obj):
-            obj.delete(using='restapi')
-
-        def get_queryset(self, request):
-            return super().get_queryset(request).using('restapi')
-
-
-See [example project](example_projects/jsonplaceholder_project/todos/admin.py)
+An `APIModel` works with a normal `ModelAdmin`. See the
+[example project](https://github.com/laroo/django-restapi-engine/blob/main/example_projects/jsonplaceholder_project/todos/admin.py)
 
 ## Example Project
 
@@ -132,7 +161,10 @@ See [README.md](https://github.com/laroo/django-restapi-engine/blob/main/example
 
 There is no support for relationships like `ForeignKey` and `ManyToManyField`
 
-There is no support for bulk deletes, such as `Todo.objects.using('restapi').all().delete()`
+There are no transactions. `transaction.atomic(using='restapi')` works, but a rollback does not undo API calls. If a
+bulk delete fails halfway, the deleted rows stay deleted.
+
+There is no support for `bulk_create`, or for `update()` with a filter other than the primary key
 
 ## Releasing
 

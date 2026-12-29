@@ -4,14 +4,24 @@
 
 ### Added
 
+* `ModelApiHandler` and `ModelRouterHandler`: one handler per model
+* `FieldMapper`: convert between model fields and API fields
+* `get_filters`, `get_ordering` and `get_offset_and_limit`: convert a query to API parameters
+* `APIModel`: model that always uses the API connection
+* Bulk delete. Set `supports_bulk_delete = True` on the handler to enable it
+* `transaction.atomic()` works, but without rollback
+* `get()` of a handler can return `None`. Django then raises `DoesNotExist`
 * Support for Django 5.2, 6.0 & 6.1
 * Support for Python 3.12 - 3.15
-* Tests for list, get, create, update and delete
+* Tests for the ORM calls
 * GitHub Actions: test matrix, automatic version tag and publishing to PyPI
 
 ### Fixed
 
 * `obj.delete()` raised a `TypeError` on Django 5.2 and later
+* `exists()` returned `True` without rows and failed for handlers that read the column target
+* `none()` and `filter(pk__in=[])` called the API and could return all rows
+* `filter(pk=1).count()` called `get()` with a `Count` column
 
 ### Removed
 

@@ -1,4 +1,5 @@
 import pytest
+from django.db import NotSupportedError, transaction
 
 from tests.conftest import FakeRestApiHandler
 from tests.models import Todo
@@ -11,13 +12,6 @@ def rows():
         2: {"id": 2, "title": "another title", "completed": True},
     }
     return FakeRestApiHandler.rows
-
-
-@pytest.fixture(autouse=True)
-def allow_db(django_db_blocker):
-    # The engine has no transactions, so the "django_db" marker does not work.
-    with django_db_blocker.unblock():
-        yield
 
 
 @pytest.fixture
@@ -89,3 +83,51 @@ def test_delete(todos, rows):
     todo = todos.get(pk=1)
     todo.delete(using="restapi")
     assert list(rows) == [2]
+
+
+def test_get_missing(todos):
+    with pytest.raises(Todo.DoesNotExist):
+        todos.get(pk=99)
+
+
+def test_exists(todos, rows):
+    assert todos.exists() is True
+    assert todos.filter(pk=1).exists() is True
+    assert todos.filter(pk=99).exists() is False
+    assert todos.none().exists() is False
+    rows.clear()
+    assert todos.exists() is False
+
+
+def test_count_by_pk(todos):
+    assert todos.filter(pk=1).count() == 1
+    assert todos.filter(pk=99).count() == 0
+
+
+def test_filter_that_matches_nothing_does_not_call_the_api(todos):
+    # The handler ignores filters and would return all rows.
+    assert list(todos.filter(pk__in=[])) == []
+    assert todos.filter(pk__in=[]).count() == 0
+
+
+@pytest.mark.parametrize(
+    "queryset",
+    [
+        lambda todos: todos.all(),
+        lambda todos: todos.filter(title="some title"),
+        lambda todos: todos.filter(pk__in=[1, 2]),
+        lambda todos: todos.exclude(pk=1),
+    ],
+)
+def test_bulk_delete_is_opt_in(todos, rows, queryset):
+    with pytest.raises(NotSupportedError, match="supports_bulk_delete"):
+        queryset(todos).delete()
+    assert len(rows) == 2
+
+
+def test_atomic(todos, rows):
+    with transaction.atomic(using="restapi"), transaction.atomic(using="restapi"):
+        todos.filter(pk=1).update(title="changed")
+    with pytest.raises(ValueError), transaction.atomic(using="restapi"):
+        raise ValueError
+    assert rows[1]["title"] == "changed"

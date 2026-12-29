@@ -6,7 +6,7 @@ from .models import Todo
 
 
 def index(request):
-    query = Todo.objects.using("restapi")
+    query = Todo.objects.all()
 
     out = ""
     for todo in query[:20]:

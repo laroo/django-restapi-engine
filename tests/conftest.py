@@ -1,3 +1,4 @@
+import pytest
 from django.db.models.aggregates import Count
 
 from django_restapi_engine.rest_api_handler import BaseRestApiHandler
@@ -14,7 +15,7 @@ class FakeRestApiHandler(BaseRestApiHandler):
         return [self._to_row(row, columns) for row in self.rows.values()]
 
     def get(self, *, model, pk, columns):
-        return self._to_row(self.rows[pk], columns)
+        return self._to_row(self.rows[pk], columns) if pk in self.rows else None
 
     def insert(self, *, model, obj, fields, returning_fields):
         pk = max(self.rows, default=0) + 1
@@ -33,6 +34,13 @@ class FakeRestApiHandler(BaseRestApiHandler):
         return [row[col.target.name] for col, _, _ in columns]
 
 
+@pytest.fixture(autouse=True)
+def allow_db(django_db_blocker):
+    # The "django_db" marker creates test databases. An API does not support that.
+    with django_db_blocker.unblock():
+        yield
+
+
 def pytest_configure():
     from django.conf import settings
 
@@ -46,10 +54,13 @@ def pytest_configure():
                 "ENGINE": "django_restapi_engine",
                 "DEFAULT_HANDLER_CLASS": "tests.conftest.FakeRestApiHandler",
             },
+            "router": {"ENGINE": "django_restapi_engine", "DEFAULT_HANDLER_CLASS": "tests.api.Router"},
         },
         SITE_ID=1,
         SECRET_KEY="dummy test secret",
         USE_I18N=True,
+        USE_TZ=True,
+        DEFAULT_AUTO_FIELD="django.db.models.AutoField",
         STATIC_URL="/static/",
         ROOT_URLCONF="tests.urls",
         TEMPLATES=[
