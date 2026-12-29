@@ -17,12 +17,15 @@ repos:
   rev: v2.5.0
   hooks:
   - id: mypy
+    exclude: manage\.py$  # mypy does not accept two modules with the same name
     args:
       - "--check-untyped-defs"
     additional_dependencies:
       - "django-stubs==6.1.4"
+      - "fastapi"
       - "pytest==9.*"
       - "types-requests==2.33.0.20261030"
+      - "uvicorn"
 - repo: https://github.com/psf/black
   rev: 26.12.0
   hooks:

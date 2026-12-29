@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Movies</title>
+  <style>body { font-family: sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem }</style>
+</head>
+<body>
+  <h1>Movies</h1>
+  <p><a href="{% url 'admin:index' %}">Edit in Django admin</a></p>
+  {% for movie in movies %}
+    <h2>{{ movie.title }} ({{ movie.release_date|date:"Y" }})</h2>
+    <p>
+      {{ movie.rating }}/10 · {{ movie.country }} ·
+      {% for genre in movie.genres.all %}{{ genre }}{% if not forloop.last %}, {% endif %}{% endfor %}
+    </p>
+    <p>{{ movie.description }}</p>
+    <ul>{% for role in movie.roles.all %}<li>{{ role }}</li>{% endfor %}</ul>
+  {% endfor %}
+</body>
+</html>

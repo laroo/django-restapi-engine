@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0 (2026-12-29)
+
+### Added
+
+* Foreign keys between API models. Add `APIRouter` to `DATABASE_ROUTERS` to use them
+* `prefetch_related()`, and `select_related()` no longer adds columns of another model
+* Example project with a movie API (FastAPI), with create, change and delete
+
+### Fixed
+
+* `makemigrations` failed if `DATABASE_ROUTERS` is set (#17)
+* A Django `TestCase` with the API connection in `databases` failed. Django no longer creates a test database for it
+
 ## v0.3.0 (2026-12-29)
 
 ### Added

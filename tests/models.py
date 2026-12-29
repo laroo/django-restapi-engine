@@ -25,5 +25,12 @@ class Note(APIModel):
     using = "router"
 
 
+class Comment(APIModel):
+    using = "router"
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
+    text = models.CharField(max_length=200)
+
+
 class Unregistered(APIModel):
     using = "router"

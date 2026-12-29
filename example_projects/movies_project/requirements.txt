@@ -1,0 +1,5 @@
+-e ../../  # django-restapi-engine
+Django>=4.2,<7.0
+fastapi
+requests==2.*
+uvicorn

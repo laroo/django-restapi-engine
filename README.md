@@ -107,6 +107,27 @@ do not fit in a dict, such as `exclude()` and `Q(...) | Q(...)`.
 
 For full control, extend `BaseRestApiHandler`. It gets the calls for all models.
 
+### Foreign keys
+
+Add the router to `settings.py`:
+
+    DATABASE_ROUTERS = ["django_restapi_engine.routers.APIRouter"]
+
+Then a `ForeignKey` between API models works, also in forms and Django admin:
+
+    class Comment(APIModel):
+        using = "restapi"
+
+        todo = models.ForeignKey(Todo, on_delete=models.CASCADE, related_name="comments")
+
+- `todo.comments.all()` calls the handler of `Comment` with the filter `{"todo_id": 1}`.
+- `select_related` has no effect, because an API cannot join. Use `prefetch_related`. It uses the filter `id__in`.
+- `on_delete=CASCADE` needs `supports_bulk_delete = True` on the handler of `Comment`.
+- For a foreign key to a normal database model, use `on_delete=DO_NOTHING`.
+
+For many to many, create a model with two foreign keys. See `Role` in the
+[movies example](https://github.com/laroo/django-restapi-engine/tree/main/example_projects/movies_project).
+
 ### Bulk delete
 
 Bulk delete is off by default. To use `Todo.objects.filter(...).delete()` and the admin action "Delete selected",
@@ -156,13 +177,18 @@ A model that does not extend `APIModel` needs the connection in each call, such 
 An `APIModel` works with a normal `ModelAdmin`. See the
 [example project](https://github.com/laroo/django-restapi-engine/blob/main/example_projects/jsonplaceholder_project/todos/admin.py)
 
-## Example Project
+## Example Projects
 
-See [README.md](https://github.com/laroo/django-restapi-engine/blob/main/example_projects/jsonplaceholder_project/README.md) in `example_projects/jsonplaceholder_project`
+- [movies_project](https://github.com/laroo/django-restapi-engine/tree/main/example_projects/movies_project): create,
+  change and delete, with foreign keys. It includes its own API, made with FastAPI.
+- [jsonplaceholder_project](https://github.com/laroo/django-restapi-engine/tree/main/example_projects/jsonplaceholder_project):
+  one model on a public API. The API does not save changes.
 
 ## Limitations
 
-There is no support for relationships like `ForeignKey` and `ManyToManyField`
+There is no support for `ManyToManyField`, or for filters on a related model such as `filter(todo__title='a')`
+
+There is no support for `unique` and `unique_together`: the validation uses `exclude()`. Let the API check this.
 
 There are no transactions. `transaction.atomic(using='restapi')` works, but a rollback does not undo API calls. If a
 bulk delete fails halfway, the deleted rows stay deleted.

@@ -34,15 +34,20 @@ def get_filters(query, mapper: FieldMapper | None = None) -> dict[str, Any]:
     mapper = mapper or FieldMapper()
     filters: dict[str, Any] = {}
     for lookup in _iter_lookups(query.where):
-        if not isinstance(lookup.lhs, Col) or lookup.lhs.alias != query.get_initial_alias():
-            raise NotSupportedError(f"RestAPI Engine does not support a filter on {lookup.lhs!r}")
-        if hasattr(lookup.rhs, "resolve_expression"):
-            raise NotSupportedError(f"RestAPI Engine does not support the filter value {lookup.rhs!r}")
+        lhs, value = lookup.lhs, lookup.rhs
+        if hasattr(value, "resolve_expression"):
+            raise NotSupportedError(f"RestAPI Engine does not support the filter value {value!r}")
+        if isinstance(lookup, In):
+            value = list(value)
+            if len(getattr(lhs, "targets", ())) == 1:
+                # Django 5.2+ prefetches a foreign key with (id) IN ((1), (2))
+                lhs, value = Col(lhs.alias, lhs.targets[0]), [item[0] for item in value]
+        if not isinstance(lhs, Col) or lhs.alias != query.get_initial_alias():
+            raise NotSupportedError(f"RestAPI Engine does not support a filter on {lhs!r}")
 
-        name = mapper.get_api_name(lookup.lhs.target)
+        name = mapper.get_api_name(lhs.target)
         if lookup.lookup_name != "exact":
             name = f"{name}__{lookup.lookup_name}"
-        value = list(lookup.rhs) if isinstance(lookup, In) else lookup.rhs
         if name in filters and filters[name] != value:
             raise NotSupportedError(f"RestAPI Engine does not support two different filters on '{name}'")
         filters[name] = value
