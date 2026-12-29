@@ -44,8 +44,11 @@ Development version:
         title = models.CharField(max_length=200)
         user_id = models.IntegerField()
 
-`APIModel` always uses the database connection in `using`, also in Django admin. If the model has its own
-`Meta`, extend `APIModel.Meta`. Otherwise Django creates a table for it.
+`using` is the name of the connection in `DATABASES`, see
+[Django Database Configuration](#django-database-configuration). `APIModel` always uses this connection, also in
+Django admin.
+
+If the model has its own `Meta`, extend `APIModel.Meta`. Otherwise Django creates a table for it.
 
 ### Create a handler
 
