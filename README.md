@@ -137,6 +137,7 @@ There is no support for bulk deletes, such as `Todo.objects.using('restapi').all
 ## Releasing
 
 1. Change `__version__` in `django_restapi_engine/__init__.py`.
-2. Merge to `main`.
+2. Add the version and date to `CHANGELOG.md`.
+3. Merge to `main`.
 
 GitHub Actions then runs the tests, adds the tag `v<version>`, publishes to PyPI and creates the GitHub release.
