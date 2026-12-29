@@ -51,7 +51,9 @@ class DatabaseFeatures(BaseDatabaseFeatures):
     supports_regex_backreferencing = False
     supports_sequence_reset = False
     update_can_self_select = False
+    supports_transactions = False
     uses_custom_query_class = False
+    uses_savepoints = False
 
 
 class DatabaseOperations(BaseDatabaseOperations):
@@ -80,10 +82,27 @@ class DatabaseWrapper(BaseDatabaseWrapper):
         pass
 
     def get_new_connection(self, connection_params):
-        pass
+        # Django connects again if the connection is None.
+        return object()
 
     def init_connection_state(self):
         pass
+
+    # An API has no transactions: atomic() works, but a rollback does not undo API calls.
+    def _set_autocommit(self, autocommit):
+        pass
+
+    def _commit(self):
+        pass
+
+    def _rollback(self):
+        pass
+
+    def _close(self):
+        pass
+
+    def is_usable(self):
+        return True
 
     def create_cursor(self, name=None):
         raise NotImplementedError("RestAPI Engine does not support cursor")

@@ -1,123 +1,69 @@
-from typing import Optional
-from urllib.parse import urlencode
-
 import requests
-from django.db.models.aggregates import Count
+from django.db import NotSupportedError
 
-from django_restapi_engine.rest_api_handler import BaseRestApiHandler
+from django_restapi_engine.query import get_filters, get_offset_and_limit, get_ordering
+from django_restapi_engine.rest_api_handler import ModelApiHandler, ModelRouterHandler
+
+from .models import Todo
+
+URL = "https://jsonplaceholder.typicode.com/todos"
 
 
-class TodoRestApiHandler(BaseRestApiHandler):
-    COLUMN_MAPPING = {"pk": "id", "user_id": "userId"}  # Model -> API
+class TodoApiHandler(ModelApiHandler):
+    """
+    Supported API features: https://github.com/typicode/json-server
+    """
 
-    def insert(self, *, model, obj, fields, returning_fields):
-        data = {}
-        for field in fields:
-            data[self.COLUMN_MAPPING.get(field.name, field.name)] = getattr(obj, field.name)
+    field_map = {"user_id": "userId"}  # Model -> API
+    supports_bulk_delete = True
 
-        r = requests.post("https://jsonplaceholder.typicode.com/todos", json=data)
-        if r.status_code != 201:
-            raise ValueError("Unexpected response status code %s when inserting record", r.status_code)
+    def list(self, *, columns, query):
+        ordering = get_ordering(query, self.mapper)
+        offset, limit = get_offset_and_limit(query)
+        params = {
+            **self._get_filter_params(query),
+            "_sort": ",".join(name.lstrip("-") for name in ordering) or None,
+            "_order": ",".join("desc" if name.startswith("-") else "asc" for name in ordering) or None,
+            "_start": offset,
+            "_end": None if limit is None else offset + limit,
+        }
+        return self.mapper.to_rows(self._request("GET", params=params).json(), columns)
 
-        row = r.json()
+    def count(self, *, query):
+        return len(self._request("GET", params=self._get_filter_params(query)).json())
 
-        output = []
-        for field in returning_fields:
-            output.append(row[self.COLUMN_MAPPING.get(field.name, field.name)])
+    def get(self, *, pk, columns):
+        response = requests.get(f"{URL}/{pk}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return self.mapper.to_row(response.json(), columns)
 
-        return output
+    def insert(self, *, obj, fields, returning_fields):
+        response = self._request("POST", json=self.mapper.obj_to_resource(obj, fields))
+        return self.mapper.to_row(response.json(), returning_fields)
 
-    def get(self, *, model, pk, columns):
-        """
-
-        columns:
-        [
-            (Col(todos_todo, todos.Todo.id), ('"todos_todo"."id"', []), None),
-            (Col(todos_todo, todos.Todo.user_id), ('"todos_todo"."user_id"', []), None),
-            (Col(todos_todo, todos.Todo.title), ('"todos_todo"."title"', []), None),
-            (Col(todos_todo, todos.Todo.completed), ('"todos_todo"."completed"', []), None)
-        ]
-        """
-        r = requests.get(f"https://jsonplaceholder.typicode.com/todos/{pk}")
-        if r.status_code != 200:
-            raise ValueError("Unexpected response status code %s when fetching record", r.status_code)
-
-        row = r.json()
-        output = []
-        for col, _, _ in columns:
-            output.append(row[self.COLUMN_MAPPING.get(col.target.name, col.target.name)])
-
-        return output
-
-    def update(self, *, model, pk, values) -> Optional[int]:
-        """
-        Values is a list of tuples that identify (column, model, value)
-
-        Return num rows changed
-        """
-        data = {}
-        for col, model, value in values:
-            data[self.COLUMN_MAPPING.get(col.name, col.name)] = value
-
-        r = requests.put(f"https://jsonplaceholder.typicode.com/todos/{pk}", json=data)
-        if r.status_code != 200:
-            raise ValueError("Unexpected response status code %s when updating record", r.status_code)
-
+    def update(self, *, pk, values):
+        self._request("PATCH", f"/{pk}", json=self.mapper.values_to_resource(values))
         return 1
 
-    def delete(self, *, model, pk):
-        r = requests.delete(f"https://jsonplaceholder.typicode.com/todos/{pk}")
-        if r.status_code != 200:
-            raise ValueError("Unexpected response status code %s when deleting record", r.status_code)
+    def delete(self, *, pk):
+        self._request("DELETE", f"/{pk}")
 
-    def list(self, *, model, columns, query):
-        """
-        Supported API features: https://github.com/typicode/json-server
+    def _request(self, method, path="", **kwargs):
+        response = requests.request(method, f"{URL}{path}", **kwargs)
+        response.raise_for_status()
+        return response
 
-        columns:
-        [
-            (Col(todos_todo, todos.Todo.id), ('"todos_todo"."id"', []), None),
-            (Col(todos_todo, todos.Todo.user_id), ('"todos_todo"."user_id"', []), None),
-            (Col(todos_todo, todos.Todo.title), ('"todos_todo"."title"', []), None),
-            (Col(todos_todo, todos.Todo.completed), ('"todos_todo"."completed"', []), None)
-        ]
-        """
-        if len(columns) == 1 and isinstance(columns[0][0], Count):
-            # Count
-            r = requests.get("https://jsonplaceholder.typicode.com/todos")
-            if r.status_code != 200:
-                raise ValueError("Unexpected response status code %s when counting records", r.status_code)
-            return len(r.json())
+    def _get_filter_params(self, query):
+        params = {}
+        for name, value in get_filters(query, self.mapper).items():
+            name = name.removesuffix("__in")  # The API accepts a repeated parameter: ?id=1&id=2
+            if "__" in name:
+                raise NotSupportedError(f"The API does not support the filter '{name}'")
+            params[name] = str(value).lower() if isinstance(value, bool) else value
+        return params
 
-        def build_fetch_url():
-            """
-            Extract ordering and offset/limit from query and convert it to RestAPI params
-            """
-            sort = {}
-            for sort_column in query.order_by:
-                # Django prepends a minus (-) to a sorting column to indicate it's reverse ordering
-                api_column = self.COLUMN_MAPPING.get(sort_column.lstrip("-"), sort_column.lstrip("-"))
-                sort[api_column] = "desc" if sort_column[:1] == "-" else "asc"
 
-            params = {
-                "_sort": ",".join(sort.keys()),
-                "_order": ",".join(sort.values()),
-                "_start": query.low_mark,
-                "_end": query.high_mark,
-            }
-            clean_params = {k: v for k, v in params.items() if v}  # Remove empty params
-            return f"https://jsonplaceholder.typicode.com/todos?{urlencode(clean_params)}"
-
-        r = requests.get(build_fetch_url())
-        if r.status_code != 200:
-            raise ValueError("Unexpected response status code %s when listing records", r.status_code)
-
-        rows = r.json()
-        output = []
-        for row in rows:
-            row_output = []
-            for col, _, _ in columns:
-                row_output.append(row[self.COLUMN_MAPPING.get(col.target.name, col.target.name)])
-            output.append(row_output)
-
-        return output
+class ApiHandler(ModelRouterHandler):
+    handlers = {Todo: TodoApiHandler}

@@ -1,4 +1,4 @@
 -e ../../  # django-restapi-engine
-Django~=4.2
+Django>=4.2,<7.0
 PyYAML==6.*
 requests==2.*

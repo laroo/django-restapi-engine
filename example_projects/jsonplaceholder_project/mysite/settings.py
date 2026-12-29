@@ -79,7 +79,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
     },
-    "restapi": {"ENGINE": "django_restapi_engine", "DEFAULT_HANDLER_CLASS": "todos.rest_handler.TodoRestApiHandler"},
+    "restapi": {"ENGINE": "django_restapi_engine", "DEFAULT_HANDLER_CLASS": "todos.rest_handler.ApiHandler"},
 }
 
 
