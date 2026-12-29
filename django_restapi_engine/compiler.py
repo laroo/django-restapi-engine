@@ -42,6 +42,11 @@ class RestApiCompilerMixin:
 
 
 class SQLCompiler(RestApiCompilerMixin, DefaultSQLCompiler):
+    def setup_query(self, *args, **kwargs):
+        # An API cannot join. Django fetches the related objects on access.
+        self.query.select_related = False
+        super().setup_query(*args, **kwargs)
+
     def execute_sql(self, result_type=MULTI, chunked_fetch=False, chunk_size=GET_ITERATOR_CHUNK_SIZE):
         self.pre_sql_setup()
 

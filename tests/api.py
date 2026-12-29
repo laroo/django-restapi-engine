@@ -2,7 +2,7 @@
 
 from django_restapi_engine.query import get_filters, get_offset_and_limit, get_ordering
 from django_restapi_engine.rest_api_handler import ModelApiHandler, ModelRouterHandler
-from tests.models import Note, Task
+from tests.models import Comment, Note, Task
 
 
 class TaskHandler(ModelApiHandler):
@@ -46,9 +46,14 @@ class TaskHandler(ModelApiHandler):
         return rows
 
 
+class CommentHandler(TaskHandler):
+    field_map = {"task": "taskId"}
+    rows: dict[int, dict] = {}
+
+
 class NoteHandler(ModelApiHandler):
     pass
 
 
 class Router(ModelRouterHandler):
-    handlers = {Task: TaskHandler, Note: NoteHandler}
+    handlers = {Task: TaskHandler, Comment: CommentHandler, Note: NoteHandler}

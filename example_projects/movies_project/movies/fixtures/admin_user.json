@@ -1,0 +1,13 @@
+[
+  {
+    "model": "auth.user",
+    "pk": 1,
+    "fields": {
+      "username": "admin",
+      "password": "pbkdf2_sha256$600000$ZpuBGJNhqYQpt2ukfHO3f4$/geZCoTodoR/KdnqD//rMItZYVsSVa7dif4+++9j+xw=",
+      "is_staff": true,
+      "is_superuser": true,
+      "date_joined": "2026-01-01T00:00:00Z"
+    }
+  }
+]

@@ -46,14 +46,35 @@ jobs:
       - name: Run tests
         run: python -m pytest
 
+  example:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.12"
+            django-version: "4.2"
+          - python-version: "3.14"
+            django-version: "6.1"
+    defaults:
+      run:
+        working-directory: example_projects/movies_project
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install "Django~=${{ matrix.django-version }}.0" -r requirements.txt
+      - run: python manage.py test
+
   # Stable name for a required status check.
   tests:
-    needs: test
+    needs: [test, example]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Fail if the matrix failed
-        run: test "${{ needs.test.result }}" = "success"
+      - name: Fail if a test job failed
+        run: test "${{ needs.test.result }} ${{ needs.example.result }}" = "success success"
 
   build:
     runs-on: ubuntu-latest
@@ -72,7 +93,7 @@ jobs:
 
   tag:
     if: github.event_name == 'push'
-    needs: [test, build]
+    needs: [tests, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -36,8 +36,38 @@ class Database(object):
         pass
 
 
+class Cursor:
+    """Django opens a cursor for introspection, for example in makemigrations. It cannot execute SQL."""
+
+    def execute(self, sql, params=None):
+        raise Database.NotSupportedError("RestAPI Engine does not support SQL")
+
+    def executemany(self, sql, param_list):
+        raise Database.NotSupportedError("RestAPI Engine does not support SQL")
+
+    def close(self):
+        pass
+
+
+class DatabaseCreation(BaseDatabaseCreation):
+    """There is no test database: tests use the configured API handler."""
+
+    def create_test_db(self, *args, **kwargs):
+        return self.connection.settings_dict["NAME"]
+
+    def clone_test_db(self, *args, **kwargs):
+        pass
+
+    def destroy_test_db(self, *args, **kwargs):
+        pass
+
+    def serialize_db_to_string(self):
+        return "[]"
+
+
 class DatabaseIntrospection(BaseDatabaseIntrospection):
-    pass
+    def get_table_list(self, cursor):
+        return []
 
 
 class DatabaseFeatures(BaseDatabaseFeatures):
@@ -51,7 +81,8 @@ class DatabaseFeatures(BaseDatabaseFeatures):
     supports_regex_backreferencing = False
     supports_sequence_reset = False
     update_can_self_select = False
-    supports_transactions = False
+    # If this is False, TestCase flushes the tables of all its databases after each test.
+    supports_transactions = True
     uses_custom_query_class = False
     uses_savepoints = False
 
@@ -64,6 +95,9 @@ class DatabaseOperations(BaseDatabaseOperations):
             return name
         return '"{}"'.format(name)
 
+    def sql_flush(self, *args, **kwargs):
+        return []
+
 
 class DatabaseWrapper(BaseDatabaseWrapper):
     vendor = "restapi"
@@ -73,7 +107,7 @@ class DatabaseWrapper(BaseDatabaseWrapper):
     Database = Database
 
     client_class = BaseDatabaseClient
-    creation_class = BaseDatabaseCreation
+    creation_class = DatabaseCreation
     features_class = DatabaseFeatures
     introspection_class = DatabaseIntrospection
     ops_class = DatabaseOperations
@@ -105,4 +139,4 @@ class DatabaseWrapper(BaseDatabaseWrapper):
         return True
 
     def create_cursor(self, name=None):
-        raise NotImplementedError("RestAPI Engine does not support cursor")
+        return Cursor()
