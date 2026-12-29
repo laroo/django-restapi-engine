@@ -21,6 +21,8 @@ defining a basic database engine that interfaces with any RestAPI.
 
 ### Installation
 
+Requires Python 3.11+ and Django 4.2 - 6.1.
+
 
 Stable version:
 
@@ -129,3 +131,12 @@ See [README.md](https://github.com/laroo/django-restapi-engine/blob/main/example
 ## Limitations
 
 There is no support for relationships like `ForeignKey` and `ManyToManyField`
+
+There is no support for bulk deletes, such as `Todo.objects.using('restapi').all().delete()`
+
+## Releasing
+
+1. Change `__version__` in `django_restapi_engine/__init__.py`.
+2. Merge to `main`.
+
+GitHub Actions then runs the tests, adds the tag `v<version>`, publishes to PyPI and creates the GitHub release.

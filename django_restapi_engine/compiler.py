@@ -5,7 +5,7 @@ from django.db.models.sql.compiler import SQLCompiler as DefaultSQLCompiler
 from django.db.models.sql.compiler import SQLDeleteCompiler as DefaultSQLDeleteCompiler
 from django.db.models.sql.compiler import SQLInsertCompiler as DefaultSQLInsertCompiler
 from django.db.models.sql.compiler import SQLUpdateCompiler as DefaultSQLUpdateCompiler
-from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, MULTI
+from django.db.models.sql.constants import CURSOR, GET_ITERATOR_CHUNK_SIZE, MULTI
 from django.db.models.sql.query import Query
 from django.db.models.sql.subqueries import DeleteQuery, InsertQuery, UpdateQuery
 from django.db.models.sql.where import WhereNode
@@ -43,7 +43,7 @@ class SQLCompiler(RestApiCompilerMixin, DefaultSQLCompiler):
 
 
 class SQLInsertCompiler(RestApiCompilerMixin, DefaultSQLInsertCompiler):
-    def execute_sql(self, returning_fields=None):
+    def execute_sql(self, returning_fields=None):  # type: ignore[override]
         self.pre_sql_setup()
         self.query: InsertQuery
 
@@ -70,14 +70,21 @@ class SQLDeleteCompiler(RestApiCompilerMixin, DefaultSQLDeleteCompiler):
         )
 
         if isinstance(single_where_node, Exact) and single_where_node.lhs.target == model_pk_field:
-            self.handler.delete(model=model, pk=single_where_node.rhs)
+            pks = [single_where_node.rhs]
         elif isinstance(single_where_node, In) and single_where_node.lhs.target == model_pk_field:
-            for pk in single_where_node.rhs:
-                self.handler.delete(model=model, pk=pk)
+            pks = list(single_where_node.rhs)
+        else:
+            pks = []
+
+        for pk in pks:
+            self.handler.delete(model=model, pk=pk)
+
+        # Django 4.2 asks for a cursor and accepts None. Later versions ask for the row count.
+        return None if result_type == CURSOR else len(pks)
 
 
 class SQLUpdateCompiler(RestApiCompilerMixin, DefaultSQLUpdateCompiler):
-    def execute_sql(self, result_type):
+    def execute_sql(self, result_type):  # type: ignore[override]
         self.pre_sql_setup()
         self.query: UpdateQuery
 
